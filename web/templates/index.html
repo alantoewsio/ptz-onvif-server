@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PTZ ONVIF Server</title>
+<style>
+  :root {
+    --bg: #0f1117; --surface: #1a1d27; --border: #2d3148;
+    --accent: #4f8ef7; --accent2: #7c5cbf; --text: #e4e6ef;
+    --muted: #6b7280; --danger: #ef4444; --success: #22c55e;
+    --warn: #f59e0b;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+  header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 0.75rem 1.5rem;
+    display: flex; align-items: center; gap: 1rem; }
+  header h1 { font-size: 1.1rem; font-weight: 600; color: var(--accent); }
+  .badge { padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.7rem; font-weight: 600;
+    background: var(--border); }
+  .badge.green { background: #14532d; color: var(--success); }
+  .badge.red { background: #450a0a; color: var(--danger); }
+  .status-bar { margin-left: auto; display: flex; gap: 0.75rem; align-items: center;
+    font-size: 0.78rem; color: var(--muted); }
+  main { padding: 1.5rem; max-width: 1400px; margin: 0 auto; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 1.5rem; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .card-header { padding: 0.75rem 1rem; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 0.5rem; }
+  .card-header h2 { font-size: 0.9rem; font-weight: 600; flex: 1; }
+  .card-body { padding: 1rem; }
+  .preview-wrap { position: relative; background: #000; border-radius: 6px; overflow: hidden;
+    aspect-ratio: 16/9; margin-bottom: 1rem; }
+  .preview-wrap img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .preview-label { position: absolute; bottom: 0.4rem; left: 0.4rem; font-size: 0.65rem;
+    background: rgba(0,0,0,0.7); padding: 0.1rem 0.4rem; border-radius: 3px; color: #aaa; }
+  .ptz-panel { display: flex; gap: 1rem; align-items: flex-start; }
+  .ptz-arrows { display: grid; grid-template-columns: repeat(3, 40px); grid-template-rows: repeat(3, 40px); gap: 3px; }
+  .btn { border: 1px solid var(--border); background: var(--bg); color: var(--text); border-radius: 6px;
+    cursor: pointer; font-size: 0.85rem; transition: background 0.1s; display: flex;
+    align-items: center; justify-content: center; user-select: none; }
+  .btn:hover { background: var(--border); }
+  .btn:active { background: var(--accent); }
+  .btn.ptz { width: 40px; height: 40px; font-size: 1rem; }
+  .btn.ptz.home { grid-column: 2; grid-row: 2; font-size: 0.7rem; background: var(--surface); }
+  .zoom-panel { display: flex; flex-direction: column; gap: 3px; }
+  .zoom-panel .btn { width: 40px; height: 40px; font-size: 1.1rem; }
+  .zoom-label { font-size: 0.65rem; color: var(--muted); text-align: center; }
+  .rtsp-url { font-family: monospace; font-size: 0.75rem; color: var(--muted);
+    background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+    padding: 0.4rem 0.6rem; margin-top: 0.75rem; word-break: break-all;
+    display: flex; align-items: center; gap: 0.5rem; }
+  .rtsp-url span { flex: 1; }
+  .copy-btn { background: none; border: none; color: var(--accent); cursor: pointer;
+    font-size: 0.75rem; padding: 0; white-space: nowrap; }
+  .copy-btn:hover { text-decoration: underline; }
+  .tabs { display: flex; gap: 0; border-bottom: 1px solid var(--border); margin-bottom: 1rem; }
+  .tab { padding: 0.4rem 0.8rem; font-size: 0.78rem; cursor: pointer; color: var(--muted);
+    border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem 1rem; }
+  .form-row { display: flex; flex-direction: column; gap: 0.25rem; }
+  label { font-size: 0.75rem; color: var(--muted); }
+  input, select { background: var(--bg); border: 1px solid var(--border); color: var(--text);
+    border-radius: 4px; padding: 0.3rem 0.5rem; font-size: 0.82rem; width: 100%; }
+  input:focus, select:focus { outline: none; border-color: var(--accent); }
+  .range-row { display: flex; align-items: center; gap: 0.5rem; }
+  .range-row input[type=range] { flex: 1; accent-color: var(--accent); }
+  .range-val { min-width: 3ch; text-align: right; font-size: 0.8rem; color: var(--muted); }
+  .btn-row { display: flex; gap: 0.5rem; margin-top: 0.75rem; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; padding: 0.4rem 0.9rem; }
+  .btn.primary:hover { background: #3b7de8; }
+  .btn.sm { padding: 0.3rem 0.6rem; font-size: 0.78rem; }
+  .btn.danger { border-color: var(--danger); color: var(--danger); }
+  .btn.danger:hover { background: #450a0a; }
+  .power-toggle { display:inline-flex; align-items:center; gap:0.35rem; cursor:pointer;
+    font-size:0.72rem; color:var(--muted); user-select:none; border:none; background:none;
+    padding:0.1rem 0; }
+  .power-toggle .track { width:28px; height:15px; background:var(--border); border-radius:8px;
+    position:relative; transition:background 0.2s; flex-shrink:0; }
+  .power-toggle .thumb { position:absolute; width:11px; height:11px; background:var(--muted);
+    border-radius:50%; top:2px; left:2px; transition:transform 0.2s,background 0.2s; }
+  .power-toggle.on .track { background:#14532d; }
+  .power-toggle.on .thumb { transform:translateX(13px); background:var(--success); }
+  .power-toggle.on .power-label { color:var(--success); }
+  .conn-list { font-size: 0.78rem; color: var(--muted); }
+  .conn-item { padding: 0.3rem 0; border-bottom: 1px solid var(--border); display: flex;
+    align-items: center; gap: 0.5rem; }
+  .conn-item:last-child { border: none; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--success); flex-shrink: 0; }
+  .dot.off { background: var(--muted); }
+  .info-section { margin-bottom: 1.5rem; }
+  .info-section h3 { font-size: 0.8rem; color: var(--muted); margin-bottom: 0.5rem;
+    text-transform: uppercase; letter-spacing: 0.05em; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 0.2rem 0.75rem;
+    font-size: 0.8rem; }
+  .kv dt { color: var(--muted); }
+  .kv dd { font-family: monospace; }
+  .notice { font-size: 0.78rem; color: var(--muted); background: var(--bg);
+    border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem 0.75rem; margin-top: 0.5rem; }
+  .sidebar { display: flex; flex-direction: column; gap: 1rem; }
+  @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>PTZ ONVIF Server</h1>
+  <span id="stream-badge" class="badge">Loading…</span>
+  <div class="status-bar">
+    <span>Host: <strong id="host-display">{{ host }}</strong></span>
+    <span>ONVIF: <strong>:{{ config.onvif_port }}</strong></span>
+    <span>RTSP: <strong>:{{ config.rtsp_port }}</strong></span>
+    <span id="client-count" style="color: var(--accent)"></span>
+  </div>
+</header>
+
+<main>
+  <div class="grid" id="camera-grid">
+    <!-- Camera cards injected by JS -->
+  </div>
+</main>
+
+<template id="camera-card-tpl">
+  <div class="card" data-cam-id="">
+    <div class="card-header">
+      <h2 class="cam-name"></h2>
+      <span class="badge cam-stream-badge">⏳</span>
+      <span class="badge cam-client-badge" style="background:#0f172a;color:var(--muted)">0 clients</span>
+      <button class="power-toggle" onclick="togglePower(this)" title="Toggle camera on/off">
+        <span class="track"><span class="thumb"></span></span>
+        <span class="power-label">OFF</span>
+      </button>
+    </div>
+    <div class="card-body">
+      <div class="preview-wrap">
+        <img class="cam-preview" src="" alt="Camera preview" loading="lazy">
+        <div class="preview-label">Live Preview · 5fps</div>
+      </div>
+
+      <div class="ptz-panel">
+        <div class="ptz-arrows">
+          <button class="btn ptz" style="grid-column:2;grid-row:1" data-pan="0" data-tilt="1"
+            onmousedown="ptzStart(this)" onmouseup="ptzStop(this)" ontouchstart="ptzStart(this)" ontouchend="ptzStop(this)">▲</button>
+          <button class="btn ptz" style="grid-column:1;grid-row:2" data-pan="-1" data-tilt="0"
+            onmousedown="ptzStart(this)" onmouseup="ptzStop(this)" ontouchstart="ptzStart(this)" ontouchend="ptzStop(this)">◀</button>
+          <button class="btn ptz home" style="grid-column:2;grid-row:2"
+            onclick="ptzStopCam(this)">■</button>
+          <button class="btn ptz" style="grid-column:3;grid-row:2" data-pan="1" data-tilt="0"
+            onmousedown="ptzStart(this)" onmouseup="ptzStop(this)" ontouchstart="ptzStart(this)" ontouchend="ptzStop(this)">▶</button>
+          <button class="btn ptz" style="grid-column:2;grid-row:3" data-pan="0" data-tilt="-1"
+            onmousedown="ptzStart(this)" onmouseup="ptzStop(this)" ontouchstart="ptzStart(this)" ontouchend="ptzStop(this)">▼</button>
+        </div>
+        <div class="zoom-panel">
+          <div class="zoom-label">Zoom</div>
+          <button class="btn" style="width:40px;height:40px;font-size:1.1rem"
+            data-zoom="1" onmousedown="ptzStart(this)" onmouseup="ptzStop(this)"
+            ontouchstart="ptzStart(this)" ontouchend="ptzStop(this)">＋</button>
+          <button class="btn" style="width:40px;height:40px;font-size:1.1rem"
+            data-zoom="-1" onmousedown="ptzStart(this)" onmouseup="ptzStop(this)"
+            ontouchstart="ptzStart(this)" ontouchend="ptzStop(this)">－</button>
+        </div>
+        <div style="flex:1">
+          <div class="rtsp-url">
+            <span class="rtsp-url-text"></span>
+            <button class="copy-btn" onclick="copyUrl(this)">Copy</button>
+          </div>
+          <div class="notice">ONVIF PTZ controllers connect to the RTSP URL above. Up to 2 simultaneous connections.</div>
+        </div>
+      </div>
+
+      <div class="presets-panel" style="margin-top:1rem">
+        <div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.4rem">
+          <span style="font-size:0.78rem;color:var(--muted);font-weight:600">PRESETS</span>
+          <button class="btn sm" style="margin-left:auto" onclick="savePreset(this)">+ Save</button>
+        </div>
+        <div class="preset-list" style="display:flex;flex-wrap:wrap;gap:0.3rem;min-height:1.5rem">
+          <span style="font-size:0.75rem;color:var(--muted)">No presets saved</span>
+        </div>
+      </div>
+
+      <div class="tabs" style="margin-top:1rem">
+        <div class="tab active" onclick="switchTab(this,'settings')">Settings</div>
+        <div class="tab" onclick="switchTab(this,'image')">Image</div>
+        <div class="tab" onclick="switchTab(this,'connections')">Connections</div>
+      </div>
+
+      <div class="tab-panel active" data-panel="settings">
+        <div class="form-grid">
+          <div class="form-row"><label>Camera Name</label><input class="f-name" type="text"></div>
+          <div class="form-row"><label>Resolution</label>
+            <select class="f-res">
+              <option value="1920x1080">1920×1080</option>
+              <option value="1280x720" selected>1280×720</option>
+              <option value="960x540">960×540</option>
+              <option value="848x480">848×480</option>
+              <option value="640x360">640×360</option>
+            </select>
+          </div>
+          <div class="form-row"><label>Framerate</label>
+            <select class="f-fps">
+              <option value="30" selected>30 fps</option>
+              <option value="25">25 fps</option>
+              <option value="15">15 fps</option>
+              <option value="10">10 fps</option>
+            </select>
+          </div>
+          <div class="form-row"><label>Bitrate (kbps)</label>
+            <select class="f-bitrate">
+              <option value="4000">4000 kbps</option>
+              <option value="2000" selected>2000 kbps</option>
+              <option value="1000">1000 kbps</option>
+              <option value="500">500 kbps</option>
+            </select>
+          </div>
+        </div>
+        <div style="margin-top:0.6rem;padding-top:0.6rem;border-top:1px solid var(--border)">
+          <div style="display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap">
+            <label style="display:flex;align-items:center;gap:0.4rem;cursor:pointer;font-size:0.82rem">
+              <input type="checkbox" class="f-ndi"> NDI Output
+            </label>
+            <span class="ndi-badge badge" style="display:none"></span>
+          </div>
+          <div class="ndi-unavail" style="display:none;font-size:0.72rem;color:var(--warn);margin-top:0.25rem">
+            Requires <code>pip install ndi-python</code> and the NDI SDK
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="btn primary sm" onclick="saveSettings(this)">Apply & Restart Stream</button>
+          <button class="btn sm danger" onclick="restartStream(this)">Restart Stream</button>
+        </div>
+      </div>
+
+      <div class="tab-panel" data-panel="image">
+        <div id="controls-loading" style="color:var(--muted);font-size:0.8rem">Loading controls…</div>
+        <div class="image-controls" style="display:none"></div>
+      </div>
+
+      <div class="tab-panel" data-panel="connections">
+        <div class="conn-list"></div>
+        <div class="notice" style="margin-top:0.5rem">
+          ONVIF device address: <strong class="onvif-addr"></strong>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script>
+const API = '';
+let _ndiAvailable = false;
+
+// ── Camera cards ────────────────────────────────────────────────────────────
+
+async function checkNdiAvailable() {
+  try {
+    const r = await fetch(`${API}/api/ndi/available`).then(r => r.json());
+    _ndiAvailable = r.available;
+  } catch (_) {}
+}
+
+async function loadCameras() {
+  const cameras = await fetch(`${API}/api/cameras`).then(r => r.json());
+  const grid = document.getElementById('camera-grid');
+  const tpl = document.getElementById('camera-card-tpl');
+  grid.innerHTML = '';
+  for (const cam of cameras) {
+    const node = tpl.content.cloneNode(true);
+    const card = node.querySelector('.card');
+    card.dataset.camId = cam.id;
+    card.querySelector('.cam-name').textContent = cam.name;
+    populateCard(card, cam);
+    grid.appendChild(node);
+    loadImageControls(cam.id);
+    loadPresets(cam.id);
+  }
+  updateGlobalStatus(cameras);
+}
+
+function populateCard(card, cam) {
+  const badge = card.querySelector('.cam-stream-badge');
+  badge.textContent = cam.streaming ? '● Live' : '○ Offline';
+  badge.className = 'badge ' + (cam.streaming ? 'green' : 'red');
+
+  const clientBadge = card.querySelector('.cam-client-badge');
+  clientBadge.textContent = `${cam.rtsp_clients} client${cam.rtsp_clients !== 1 ? 's' : ''}`;
+
+  const img = card.querySelector('.cam-preview');
+  if (!img.dataset.started) {
+    img.src = `/camera/${cam.id}/preview`;
+    img.dataset.started = '1';
+  }
+
+  const urlSpan = card.querySelector('.rtsp-url-text');
+  urlSpan.textContent = cam.rtsp_url;
+
+  const nameInp = card.querySelector('.f-name');
+  nameInp.value = cam.name;
+
+  const resSelect = card.querySelector('.f-res');
+  const resVal = `${cam.width}x${cam.height}`;
+  for (const opt of resSelect.options) {
+    if (opt.value === resVal) { opt.selected = true; break; }
+  }
+
+  const fpsSelect = card.querySelector('.f-fps');
+  for (const opt of fpsSelect.options) {
+    if (opt.value == cam.framerate) { opt.selected = true; break; }
+  }
+
+  const bitrateSelect = card.querySelector('.f-bitrate');
+  for (const opt of bitrateSelect.options) {
+    if (opt.value == cam.bitrate) { opt.selected = true; break; }
+  }
+
+  const onvifAddr = card.querySelector('.onvif-addr');
+  const url = new URL(window.location.href);
+  onvifAddr.textContent = `http://${url.hostname}:{{ config.onvif_port }}/onvif/device_service`;
+
+  // Power toggle
+  const powerBtn = card.querySelector('.power-toggle');
+  powerBtn.classList.toggle('on', cam.enabled);
+  powerBtn.querySelector('.power-label').textContent = cam.enabled ? 'ON' : 'OFF';
+
+  // NDI toggle
+  const ndiCheck = card.querySelector('.f-ndi');
+  ndiCheck.checked = cam.ndi_enabled || false;
+  ndiCheck.disabled = !_ndiAvailable;
+  card.querySelector('.ndi-unavail').style.display = _ndiAvailable ? 'none' : '';
+  updateNdiBadge(card, cam);
+
+  updateConnList(card, cam);
+}
+
+function updateNdiBadge(card, cam) {
+  const badge = card.querySelector('.ndi-badge');
+  if (!badge) return;
+  if (!cam.ndi_enabled) { badge.style.display = 'none'; return; }
+  badge.style.display = '';
+  badge.textContent = cam.ndi_streaming ? 'NDI ● Live' : 'NDI ○ Off';
+  badge.className = 'badge ndi-badge ' + (cam.ndi_streaming ? 'green' : 'red');
+}
+
+function updateConnList(card, cam) {
+  const list = card.querySelector('.conn-list');
+  if (!cam.rtsp_clients) {
+    list.innerHTML = '<div style="color:var(--muted);font-size:0.78rem">No active RTSP connections</div>';
+    return;
+  }
+  list.innerHTML = `<div class="conn-item"><span class="dot"></span>
+    <span>${cam.rtsp_clients} active RTSP connection(s)</span></div>`;
+}
+
+function updateGlobalStatus(cameras) {
+  const badge = document.getElementById('stream-badge');
+  const streaming = cameras.filter(c => c.streaming).length;
+  badge.textContent = `${streaming}/${cameras.length} streaming`;
+  badge.className = 'badge ' + (streaming > 0 ? 'green' : 'red');
+
+  const total = cameras.reduce((s, c) => s + c.rtsp_clients, 0);
+  document.getElementById('client-count').textContent =
+    total ? `${total} ONVIF client${total > 1 ? 's' : ''} connected` : '';
+}
+
+// ── Tab switching ────────────────────────────────────────────────────────────
+
+function switchTab(tabEl, panel) {
+  const card = tabEl.closest('.card');
+  card.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  card.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  tabEl.classList.add('active');
+  card.querySelector(`[data-panel="${panel}"]`).classList.add('active');
+}
+
+// ── Settings ─────────────────────────────────────────────────────────────────
+
+async function saveSettings(btn) {
+  const card = btn.closest('.card');
+  const camId = card.dataset.camId;
+  const [width, height] = card.querySelector('.f-res').value.split('x').map(Number);
+  const payload = {
+    name: card.querySelector('.f-name').value,
+    width, height,
+    framerate: parseInt(card.querySelector('.f-fps').value),
+    bitrate: parseInt(card.querySelector('.f-bitrate').value),
+    ndi_enabled: card.querySelector('.f-ndi').checked,
+  };
+  btn.textContent = 'Applying…';
+  btn.disabled = true;
+  await fetch(`${API}/api/cameras/${camId}`, {
+    method: 'PUT',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(payload),
+  });
+  btn.textContent = 'Apply & Restart Stream';
+  btn.disabled = false;
+}
+
+async function togglePower(btn) {
+  const card = btn.closest('.card');
+  const camId = card.dataset.camId;
+  const newState = !btn.classList.contains('on');
+  btn.classList.toggle('on', newState);
+  btn.querySelector('.power-label').textContent = newState ? 'ON' : 'OFF';
+  await fetch(`${API}/api/cameras/${camId}/power`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({enabled: newState}),
+  });
+}
+
+async function restartStream(btn) {
+  const camId = btn.closest('.card').dataset.camId;
+  btn.textContent = 'Restarting…';
+  btn.disabled = true;
+  await fetch(`${API}/api/cameras/${camId}/restart`, {method: 'POST'});
+  setTimeout(() => { btn.textContent = 'Restart Stream'; btn.disabled = false; }, 3000);
+}
+
+// ── Image controls ────────────────────────────────────────────────────────────
+
+const CTRL_LABELS = {
+  brightness: 'Brightness', contrast: 'Contrast', saturation: 'Saturation',
+  sharpness: 'Sharpness', gain: 'Gain', zoom_absolute: 'Zoom',
+  focus_absolute: 'Focus', white_balance_temperature: 'White Balance',
+  exposure_time_absolute: 'Exposure',
+};
+const CTRL_RANGES = {
+  brightness: [0,255], contrast: [0,255], saturation: [0,255],
+  sharpness: [0,255], gain: [0,255], zoom_absolute: [100,1000],
+  focus_absolute: [0,255], white_balance_temperature: [2000,7500],
+  exposure_time_absolute: [3,2047],
+};
+
+async function loadImageControls(camId) {
+  const card = document.querySelector(`[data-cam-id="${camId}"]`);
+  if (!card) return;
+  const loading = card.querySelector('#controls-loading');
+  const container = card.querySelector('.image-controls');
+  const controls = await fetch(`${API}/api/cameras/${camId}/controls`).then(r => r.json());
+  loading.style.display = 'none';
+  container.style.display = '';
+  container.innerHTML = '';
+  for (const [ctrl, value] of Object.entries(controls)) {
+    const label = CTRL_LABELS[ctrl] || ctrl;
+    const [min, max] = CTRL_RANGES[ctrl] || [0, 255];
+    const row = document.createElement('div');
+    row.className = 'form-row';
+    row.style.marginBottom = '0.4rem';
+    row.innerHTML = `<label>${label}</label>
+      <div class="range-row">
+        <input type="range" min="${min}" max="${max}" value="${value}"
+          oninput="this.nextElementSibling.textContent=this.value;updateCtrl('${camId}','${ctrl}',this.value)"
+          onchange="sendCtrl('${camId}','${ctrl}',this.value)">
+        <span class="range-val">${value}</span>
+      </div>`;
+    container.appendChild(row);
+  }
+}
+
+let ctrlTimer = null;
+function updateCtrl(camId, ctrl, value) {
+  clearTimeout(ctrlTimer);
+  ctrlTimer = setTimeout(() => sendCtrl(camId, ctrl, value), 300);
+}
+async function sendCtrl(camId, ctrl, value) {
+  await fetch(`${API}/api/cameras/${camId}/controls`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({[ctrl]: parseInt(value)}),
+  });
+}
+
+// ── PTZ ───────────────────────────────────────────────────────────────────────
+
+function getCamId(el) { return el.closest('.card').dataset.camId; }
+
+function ptzStart(btn) {
+  const camId = getCamId(btn);
+  const pan = parseFloat(btn.dataset.pan || 0);
+  const tilt = parseFloat(btn.dataset.tilt || 0);
+  const zoom = parseFloat(btn.dataset.zoom || 0);
+  fetch(`${API}/api/cameras/${camId}/ptz/move`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({mode: 'continuous', pan, tilt, zoom}),
+  });
+}
+
+function ptzStop(btn) {
+  fetch(`${API}/api/cameras/${getCamId(btn)}/ptz/stop`, {method: 'POST'});
+}
+
+function ptzStopCam(btn) {
+  fetch(`${API}/api/cameras/${getCamId(btn)}/ptz/stop`, {method: 'POST'});
+}
+
+function copyUrl(btn) {
+  const url = btn.previousElementSibling.textContent;
+  navigator.clipboard.writeText(url).then(() => {
+    btn.textContent = 'Copied!';
+    setTimeout(() => btn.textContent = 'Copy', 1500);
+  });
+}
+
+// ── Presets ───────────────────────────────────────────────────────────────────
+
+async function loadPresets(camId) {
+  const card = document.querySelector(`[data-cam-id="${camId}"]`);
+  if (!card) return;
+  const presets = await fetch(`${API}/api/cameras/${camId}/presets`).then(r => r.json());
+  renderPresets(card, camId, presets);
+}
+
+function renderPresets(card, camId, presets) {
+  const list = card.querySelector('.preset-list');
+  const entries = Object.entries(presets);
+  if (!entries.length) {
+    list.innerHTML = '<span style="font-size:0.75rem;color:var(--muted)">No presets saved</span>';
+    return;
+  }
+  list.innerHTML = '';
+  for (const [token, p] of entries) {
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'display:flex;align-items:center;gap:2px';
+    wrap.innerHTML = `
+      <button class="btn sm" style="padding:0.2rem 0.5rem;font-size:0.75rem"
+        onclick="gotoPreset('${camId}','${token}',this)">${p.name}</button>
+      <button class="btn sm" style="padding:0.2rem 0.4rem;font-size:0.7rem;color:var(--danger);border-color:var(--danger)"
+        onclick="deletePreset('${camId}','${token}',this)" title="Delete preset">✕</button>`;
+    list.appendChild(wrap);
+  }
+}
+
+async function savePreset(btn) {
+  const camId = getCamId(btn);
+  const name = prompt('Preset name:', `Preset`);
+  if (name === null) return;
+  const resp = await fetch(`${API}/api/cameras/${camId}/presets`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({name: name || ''}),
+  }).then(r => r.json());
+  if (resp.token) loadPresets(camId);
+}
+
+async function gotoPreset(camId, token, btn) {
+  btn.disabled = true;
+  await fetch(`${API}/api/cameras/${camId}/presets/${token}/goto`, {method: 'POST'});
+  setTimeout(() => btn.disabled = false, 1500);
+}
+
+async function deletePreset(camId, token, btn) {
+  if (!confirm('Delete this preset?')) return;
+  await fetch(`${API}/api/cameras/${camId}/presets/${token}`, {method: 'DELETE'});
+  loadPresets(camId);
+}
+
+// ── Polling ───────────────────────────────────────────────────────────────────
+
+async function pollStatus() {
+  try {
+    const cameras = await fetch(`${API}/api/cameras`).then(r => r.json());
+    updateGlobalStatus(cameras);
+    for (const cam of cameras) {
+      const card = document.querySelector(`[data-cam-id="${cam.id}"]`);
+      if (!card) continue;
+      const badge = card.querySelector('.cam-stream-badge');
+      badge.textContent = cam.streaming ? '● Live' : '○ Offline';
+      badge.className = 'badge ' + (cam.streaming ? 'green' : 'red');
+      card.querySelector('.cam-client-badge').textContent =
+        `${cam.rtsp_clients} client${cam.rtsp_clients !== 1 ? 's' : ''}`;
+      const pw = card.querySelector('.power-toggle');
+      if (pw) {
+        pw.classList.toggle('on', cam.enabled);
+        pw.querySelector('.power-label').textContent = cam.enabled ? 'ON' : 'OFF';
+      }
+      updateNdiBadge(card, cam);
+      updateConnList(card, cam);
+    }
+  } catch (e) {}
+}
+
+checkNdiAvailable().then(loadCameras);
+setInterval(pollStatus, 5000);
+</script>
+</body>
+</html>

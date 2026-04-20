@@ -1,0 +1,8 @@
+venv/
+__pycache__/
+*.pyc
+*.pyo
+.claude/
+5000
+Install_NDI_SDK_v6_Android.tar.gz
+NDI SDK for Android/

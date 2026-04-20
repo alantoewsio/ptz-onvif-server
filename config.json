@@ -1,0 +1,22 @@
+{
+  "cameras": [
+    {
+      "id": "cam0",
+      "name": "PTZ Pro 2",
+      "device": "/dev/video0",
+      "width": 1920,
+      "height": 1080,
+      "framerate": 30,
+      "bitrate": 1000,
+      "input_format": "mjpeg",
+      "ndi_enabled": true
+    }
+  ],
+  "onvif_port": 2000,
+  "rtsp_port": 8554,
+  "web_port": 8080,
+  "username": "admin",
+  "password": "admin",
+  "require_auth": false,
+  "host": ""
+}
